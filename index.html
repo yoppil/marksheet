@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MarkCheck — Answer Sheet Checker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,700;1,9..144,300&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0f0e0c;
+    --surface: #1a1915;
+    --surface2: #242320;
+    --border: #2e2d29;
+    --accent: #e8d5a3;
+    --accent2: #c4a96b;
+    --text: #f0ead8;
+    --text-muted: #7a7568;
+    --correct: #6dbf8f;
+    --incorrect: #e07070;
+    --font-display: 'Fraunces', serif;
+    --font-mono: 'DM Mono', monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 14px;
+    min-height: 100vh;
+    line-height: 1.6;
+  }
+
+  /* subtle grain */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.5;
+  }
+
+  .wrap { position: relative; z-index: 1; max-width: 760px; margin: 0 auto; padding: 0 20px 80px; }
+
+  /* ── Header ── */
+  header {
+    padding: 48px 0 36px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 36px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .logo { display: flex; flex-direction: column; gap: 4px; }
+  .logo-name {
+    font-family: var(--font-display);
+    font-size: 38px;
+    font-weight: 700;
+    letter-spacing: -1px;
+    color: var(--accent);
+    line-height: 1;
+  }
+  .logo-tag {
+    font-size: 11px;
+    color: var(--text-muted);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .header-meta {
+    font-size: 11px;
+    color: var(--text-muted);
+    text-align: right;
+    letter-spacing: 0.06em;
+  }
+
+  /* ── Ad banner placeholder ── */
+  .ad-banner {
+    background: var(--surface);
+    border: 1px dashed var(--border);
+    border-radius: 4px;
+    height: 72px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 32px;
+  }
+
+  /* ── Book Setup Panel ── */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 24px;
+    margin-bottom: 24px;
+  }
+  .panel-title {
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 300;
+    font-style: italic;
+    color: var(--accent2);
+    margin-bottom: 16px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .field-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  @media (max-width: 480px) { .field-row { grid-template-columns: 1fr; } }
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--text-muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  input, select {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    padding: 8px 10px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  input:focus, select:focus { border-color: var(--accent2); }
+  select option { background: var(--surface2); }
+
+  /* ── Answer Key Entry ── */
+  .key-area { margin-bottom: 16px; }
+  .key-area textarea {
+    width: 100%;
+    min-height: 80px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    padding: 10px;
+    outline: none;
+    resize: vertical;
+    transition: border-color 0.15s;
+    letter-spacing: 0.06em;
+  }
+  .key-area textarea:focus { border-color: var(--accent2); }
+  .key-hint { font-size: 11px; color: var(--text-muted); margin-top: 6px; }
+
+  /* ── Mark Sheet Grid ── */
+  .sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .sheet-title {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 300;
+    font-style: italic;
+    color: var(--text);
+  }
+  .score-badge {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 4px 14px;
+    font-size: 12px;
+    color: var(--accent);
+    display: none;
+  }
+  .score-badge.show { display: block; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+
+  .q-row {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: border-color 0.2s;
+  }
+  .q-row.correct { border-color: var(--correct); background: rgba(109,191,143,0.06); }
+  .q-row.incorrect { border-color: var(--incorrect); background: rgba(224,112,112,0.06); }
+
+  .q-num {
+    font-size: 11px;
+    color: var(--text-muted);
+    min-width: 28px;
+    letter-spacing: 0.04em;
+  }
+
+  .bubbles { display: flex; gap: 6px; flex: 1; }
+  .bubble {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    border: 1.5px solid var(--border);
+    background: transparent;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-muted);
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.12s;
+    user-select: none;
+  }
+  .bubble:hover { border-color: var(--accent2); color: var(--accent); }
+  .bubble.selected {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--bg);
+    font-weight: 500;
+  }
+  .q-row.correct .bubble.selected { background: var(--correct); border-color: var(--correct); color: #0f1a14; }
+  .q-row.incorrect .bubble.selected { background: var(--incorrect); border-color: var(--incorrect); color: #1a0f0f; }
+
+  .q-key {
+    font-size: 11px;
+    color: var(--text-muted);
+    min-width: 18px;
+    text-align: center;
+  }
+  .q-key.show { color: var(--correct); }
+
+  /* ── Buttons ── */
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 9px 20px;
+    border-radius: 4px;
+    border: 1.5px solid;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--bg);
+  }
+  .btn-primary:hover { background: var(--accent2); border-color: var(--accent2); }
+  .btn-ghost {
+    background: transparent;
+    border-color: var(--border);
+    color: var(--text-muted);
+  }
+  .btn-ghost:hover { border-color: var(--accent2); color: var(--accent); }
+
+  /* ── Result Summary ── */
+  .result-bar {
+    display: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px 24px;
+    margin-bottom: 24px;
+    align-items: center;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  .result-bar.show { display: flex; }
+  .result-score {
+    font-family: var(--font-display);
+    font-size: 48px;
+    font-weight: 700;
+    color: var(--accent);
+    line-height: 1;
+  }
+  .result-details { flex: 1; }
+  .result-details p { font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
+  .progress-bar {
+    height: 6px;
+    background: var(--surface2);
+    border-radius: 3px;
+    margin-top: 8px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--correct), var(--accent2));
+    border-radius: 3px;
+    transition: width 0.6s ease;
+    width: 0%;
+  }
+
+  /* ── Ad side ── */
+  .ad-side {
+    background: var(--surface);
+    border: 1px dashed var(--border);
+    border-radius: 4px;
+    height: 250px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 24px;
+  }
+
+  footer {
+    border-top: 1px solid var(--border);
+    padding-top: 24px;
+    margin-top: 40px;
+    font-size: 11px;
+    color: var(--text-muted);
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="logo">
+      <div class="logo-name">MarkCheck</div>
+      <div class="logo-tag">Answer Sheet Checker for E-Book Learners</div>
+    </div>
+    <div class="header-meta">
+      No sign-up required<br>
+      Works offline
+    </div>
+  </header>
+
+  <!-- Ad top -->
+  <div class="ad-banner">Advertisement · 728×90</div>
+
+  <!-- Step 1: Setup -->
+  <div class="panel" id="setupPanel">
+    <div class="panel-title">① Book Setup</div>
+    <div class="field-row">
+      <label>
+        Book / Textbook Name
+        <input type="text" id="bookName" placeholder="e.g. TOEIC L&R 模試集 Vol.1" />
+      </label>
+      <label>
+        Test Type
+        <select id="testType">
+          <option value="toeic">TOEIC L&R</option>
+          <option value="toefl">TOEFL iBT</option>
+          <option value="eiken">英検</option>
+          <option value="sat">SAT / ACT</option>
+          <option value="other">Other</option>
+        </select>
+      </label>
+    </div>
+    <div class="field-row">
+      <label>
+        Number of Questions
+        <input type="number" id="qCount" value="20" min="1" max="200" />
+      </label>
+      <label>
+        Options per Question
+        <select id="optCount">
+          <option value="4">4 choices (A–D)</option>
+          <option value="5">5 choices (A–E)</option>
+          <option value="3">3 choices (A–C)</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="key-area">
+      <label style="margin-bottom:6px;">
+        Answer Key (optional — paste or type)
+        <textarea id="answerKey" placeholder="e.g.  B A D C B A C D A B  (space or comma separated, or one per line)"></textarea>
+      </label>
+      <div class="key-hint">Leave blank to score manually later. Answers are never sent to any server.</div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="buildSheet()">Generate Mark Sheet →</button>
+    </div>
+  </div>
+
+  <!-- Result summary -->
+  <div class="result-bar" id="resultBar">
+    <div class="result-score" id="scoreNum">—</div>
+    <div class="result-details">
+      <p id="scoreLine">Fill in answers and press Check.</p>
+      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    </div>
+    <button class="btn btn-ghost" onclick="resetSheet()">Reset</button>
+  </div>
+
+  <!-- Mark sheet -->
+  <div id="sheetArea" style="display:none">
+    <div class="sheet-header">
+      <div class="sheet-title" id="sheetLabel">Mark Sheet</div>
+      <div class="score-badge" id="scoreBadge">—</div>
+    </div>
+    <div class="grid" id="questionGrid"></div>
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="checkAnswers()">Check Answers</button>
+      <button class="btn btn-ghost" onclick="clearAnswers()">Clear All</button>
+      <button class="btn btn-ghost" onclick="backToSetup()">← Edit Setup</button>
+    </div>
+  </div>
+
+  <!-- Ad side -->
+  <div class="ad-side" id="adSide" style="display:none;">Advertisement · 300×250</div>
+
+  <footer>
+    <span>MarkCheck — free answer sheet tool for e-book learners</span>
+    <span>Your data never leaves this page.</span>
+  </footer>
+</div>
+
+<script>
+const LABELS = ['A','B','C','D','E'];
+let answerKey = [];
+let userAnswers = [];
+let numQ = 0;
+let numOpts = 4;
+
+function parseKey(raw, n) {
+  const tokens = raw.trim().split(/[\s,\n]+/).filter(Boolean);
+  return tokens.slice(0, n).map(t => t.toUpperCase());
+}
+
+function buildSheet() {
+  numQ = parseInt(document.getElementById('qCount').value) || 20;
+  numOpts = parseInt(document.getElementById('optCount').value) || 4;
+  const bookName = document.getElementById('bookName').value.trim() || 'Mark Sheet';
+  const rawKey = document.getElementById('answerKey').value;
+
+  answerKey = rawKey ? parseKey(rawKey, numQ) : [];
+  userAnswers = new Array(numQ).fill(null);
+
+  document.getElementById('sheetLabel').textContent = bookName;
+  document.getElementById('setupPanel').style.display = 'none';
+  document.getElementById('sheetArea').style.display = 'block';
+  document.getElementById('adSide').style.display = 'block';
+  document.getElementById('resultBar').classList.remove('show');
+
+  renderGrid();
+}
+
+function renderGrid() {
+  const grid = document.getElementById('questionGrid');
+  grid.innerHTML = '';
+  for (let i = 0; i < numQ; i++) {
+    const row = document.createElement('div');
+    row.className = 'q-row';
+    row.id = `row-${i}`;
+
+    const num = document.createElement('div');
+    num.className = 'q-num';
+    num.textContent = String(i + 1).padStart(2, '0');
+
+    const bubbles = document.createElement('div');
+    bubbles.className = 'bubbles';
+    for (let j = 0; j < numOpts; j++) {
+      const b = document.createElement('div');
+      b.className = 'bubble';
+      b.textContent = LABELS[j];
+      b.dataset.q = i;
+      b.dataset.opt = LABELS[j];
+      b.onclick = () => selectBubble(i, LABELS[j]);
+      bubbles.appendChild(b);
+    }
+
+    const keyEl = document.createElement('div');
+    keyEl.className = 'q-key';
+    keyEl.id = `key-${i}`;
+    keyEl.textContent = '·';
+
+    row.appendChild(num);
+    row.appendChild(bubbles);
+    row.appendChild(keyEl);
+    grid.appendChild(row);
+  }
+}
+
+function selectBubble(qIdx, opt) {
+  userAnswers[qIdx] = opt;
+  // clear other bubbles in row
+  const row = document.getElementById(`row-${qIdx}`);
+  row.querySelectorAll('.bubble').forEach(b => b.classList.remove('selected'));
+  row.querySelector(`.bubble[data-opt="${opt}"]`).classList.add('selected');
+  // clear result state
+  row.classList.remove('correct','incorrect');
+  document.getElementById(`key-${qIdx}`).classList.remove('show');
+  document.getElementById(`key-${qIdx}`).textContent = '·';
+  document.getElementById('scoreBadge').classList.remove('show');
+}
+
+function checkAnswers() {
+  if (answerKey.length === 0) {
+    // no key: just show what's filled
+    const filled = userAnswers.filter(a => a !== null).length;
+    document.getElementById('resultBar').classList.add('show');
+    document.getElementById('scoreNum').textContent = `${filled}/${numQ}`;
+    document.getElementById('scoreLine').textContent = 'No answer key provided. Answered questions shown.';
+    document.getElementById('progressFill').style.width = `${(filled/numQ)*100}%`;
+    return;
+  }
+  let correct = 0;
+  for (let i = 0; i < numQ; i++) {
+    const row = document.getElementById(`row-${i}`);
+    const keyEl = document.getElementById(`key-${i}`);
+    row.classList.remove('correct','incorrect');
+    const expected = answerKey[i];
+    const given = userAnswers[i];
+    if (!expected) continue;
+    if (given === expected) {
+      row.classList.add('correct');
+      correct++;
+    } else if (given !== null) {
+      row.classList.add('incorrect');
+      keyEl.textContent = expected;
+      keyEl.classList.add('show');
+    }
+  }
+  const pct = Math.round((correct / answerKey.length) * 100);
+  document.getElementById('scoreBadge').textContent = `${correct}/${answerKey.length}`;
+  document.getElementById('scoreBadge').classList.add('show');
+  document.getElementById('resultBar').classList.add('show');
+  document.getElementById('scoreNum').textContent = `${pct}%`;
+  document.getElementById('scoreLine').textContent = `${correct} correct out of ${answerKey.length} questions`;
+  document.getElementById('progressFill').style.width = `${pct}%`;
+}
+
+function clearAnswers() {
+  userAnswers = new Array(numQ).fill(null);
+  renderGrid();
+  document.getElementById('resultBar').classList.remove('show');
+  document.getElementById('scoreBadge').classList.remove('show');
+}
+
+function resetSheet() { clearAnswers(); }
+
+function backToSetup() {
+  document.getElementById('sheetArea').style.display = 'none';
+  document.getElementById('adSide').style.display = 'none';
+  document.getElementById('setupPanel').style.display = 'block';
+  document.getElementById('resultBar').classList.remove('show');
+}
+</script>
+</body>
+</html>
